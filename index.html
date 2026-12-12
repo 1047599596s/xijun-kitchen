@@ -289,7 +289,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.5";
+var APP_VERSION = "v1.6";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -408,6 +408,31 @@ function seedDoc(){
 /* ================= 状态 ================= */
 var doc = null, docVersion = 0, offline = false, syncing = false, localDirty = false;
 var deletedFridgeIds = {};
+/* 保存失败先存本机，网络恢复自动重试同步（朋友不用 VPN、谷歌后台偶尔连不上时不丢数据） */
+function stashPending(){
+  try { localStorage.setItem("kitchen-pending", JSON.stringify({ doc:doc, baseVersion:docVersion })); } catch(e){}
+  var b = $("offlineBanner");
+  b.textContent = "还没同步到服务器，改动已存在这台手机上，网络恢复后自动保存";
+  b.classList.remove("hidden");
+}
+function clearPending(){
+  try { localStorage.removeItem("kitchen-pending"); } catch(e){}
+}
+function pendingDoc(){
+  try {
+    var raw = localStorage.getItem("kitchen-pending");
+    if(raw){ var p = JSON.parse(raw); if(p && p.doc) return p; }
+  } catch(e){}
+  return null;
+}
+var retryTimer = null;
+function scheduleRetry(){
+  if(retryTimer) return;
+  retryTimer = setTimeout(function(){
+    retryTimer = null;
+    if(pendingDoc() && !saving && !syncing) doSave();
+  }, 30000);
+}
 function cacheDoc(){
   try{ localStorage.setItem("kitchen-doc-cache", JSON.stringify({version:docVersion, doc:doc})); }catch(e){}
 }
@@ -479,7 +504,7 @@ function doSave(){
     saving = false;
     if(res && res.ok){
       doc = res.doc; docVersion = res.version; cacheDoc(); deletedFridgeIds = {};
-      offline = false; $("offlineBanner").classList.add("hidden");
+      offline = false; $("offlineBanner").classList.add("hidden"); clearPending();
       setSaveState("已保存"); renderAll(false);
     } else if(res && res.error === "conflict" && res.doc){
       doc = res.doc; docVersion = res.version; cacheDoc();
@@ -487,13 +512,14 @@ function doSave(){
       toast("数据已更新，请重试刚才的操作");
       renderAll(false);
     } else {
-      setSaveState("保存失败");
-      toast("保存失败：" + ((res && res.error) || "网络问题"));
+      setSaveState("未同步，稍后自动重试");
+      stashPending(); scheduleRetry();
     }
     if(saveQueued){ saveQueued = false; scheduleSave(); }
   }).catch(function(){
-    saving = false; setSaveState("保存失败，网络连不上");
-    toast("保存失败，网络连不上");
+    saving = false; setSaveState("未同步，稍后自动重试");
+    stashPending(); scheduleRetry();
+    if(saveQueued){ saveQueued = false; }
   });
 }
 /* 所有改动走这里：离线时拦下并提示 */
@@ -1630,6 +1656,8 @@ function enterApp(){
   var c = cachedDoc();
   if(c){ doc = c.doc; docVersion = c.version || 0; }
   else { doc = seedDoc(); docVersion = 0; }
+  var pend = pendingDoc();
+  if(pend){ doc = pend.doc; localDirty = true; }
   offline = false; syncing = true;
   $("orderMeal").value = doc.kitchen.defaultMeal || "晚餐";
   renderAll(false);
@@ -1648,12 +1676,27 @@ function enterApp(){
       }
     } else { throw new Error("bad load"); }
   }).catch(function(){
-    offline = true;
-    $("offlineBanner").classList.remove("hidden");
-    setSaveState("");
+    /* 谷歌后台连不上时，走国内镜像读最新数据（只读，保存仍等后台恢复自动重试） */
+    return fetch("https://cdn.jsdelivr.net/gh/1047599596s/xijun-kitchen@main/data/kitchen.json")
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(j && j.doc && !localDirty && (j.version || 0) > docVersion){
+          doc = j.doc; docVersion = j.version; cacheDoc();
+        }
+        if(j && j.doc && localDirty){ docVersion = j.version || docVersion; }
+        offline = true;
+        $("offlineBanner").textContent = "服务器暂时连不上，显示的是最新数据，改动会先存手机、恢复后自动同步";
+        $("offlineBanner").classList.remove("hidden");
+        setSaveState("");
+      })
+      .catch(function(){
+        offline = true;
+        $("offlineBanner").classList.remove("hidden");
+        setSaveState("");
+      });
   }).then(function(){
     syncing = false;
-    if(localDirty && !offline){ localDirty = false; scheduleSave(); }
+    if(localDirty){ localDirty = false; scheduleSave(); }
     $("orderMeal").value = doc.kitchen.defaultMeal || "晚餐";
     renderAll(false);
     if(!nickname) openNicknameForm(true);
