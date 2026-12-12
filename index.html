@@ -289,7 +289,8 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.6";
+if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
+var APP_VERSION = "v1.7";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
