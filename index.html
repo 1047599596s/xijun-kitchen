@@ -289,7 +289,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.4";
+var APP_VERSION = "v1.5";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -454,10 +454,10 @@ function orderedCount(dishId){
 }
 
 /* ================= 后端 ================= */
-function api(action, payload){
+function api(action, payload, timeoutMs){
   var body = Object.assign({ password:KITCHEN_PASSWORD, action:action }, payload||{});
   var ctrl = ("AbortController" in window) ? new AbortController() : null;
-  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 15000) : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs || 20000) : null;
   return fetch(BACKEND_URL, {
     method:"POST", headers:{ "Content-Type":"text/plain" }, body:JSON.stringify(body),
     signal: ctrl ? ctrl.signal : undefined
@@ -479,6 +479,7 @@ function doSave(){
     saving = false;
     if(res && res.ok){
       doc = res.doc; docVersion = res.version; cacheDoc(); deletedFridgeIds = {};
+      offline = false; $("offlineBanner").classList.add("hidden");
       setSaveState("已保存"); renderAll(false);
     } else if(res && res.error === "conflict" && res.doc){
       doc = res.doc; docVersion = res.version; cacheDoc();
@@ -497,7 +498,6 @@ function doSave(){
 }
 /* 所有改动走这里：离线时拦下并提示 */
 function mutate(fn){
-  if(offline){ toast("网络连不上，改动存不上"); return false; }
   fn();
   if(syncing) localDirty = true;
   renderAll(false); scheduleSave(); return true;
@@ -505,7 +505,7 @@ function mutate(fn){
 /* 回到页面时自动拉最新数据：家人改了/删了，这里同步看到 */
 var lastRefreshAt = 0, refreshing = false;
 function refreshDoc(){
-  if(offline || saving || refreshing) return;
+  if(saving || refreshing || syncing) return;
   if($("modalWrap").classList.contains("open")) return;
   if($("app").classList.contains("hidden")) return;
   var now = Date.now();
@@ -513,7 +513,9 @@ function refreshDoc(){
   lastRefreshAt = now; refreshing = true;
   api("load", {}).then(function(res){
     refreshing = false;
-    if(res && res.ok && res.doc && (res.version || 0) > docVersion){
+    if(res && res.ok && res.doc){
+      offline = false; $("offlineBanner").classList.add("hidden");
+      if((res.version || 0) <= docVersion) return;
       doc = res.doc; docVersion = res.version;
       doc.fridge = doc.fridge.filter(function(x){ return !deletedFridgeIds[x.id]; });
       cacheDoc();
@@ -776,7 +778,6 @@ function deleteDish(id){
   });
 }
 function pickPhoto(){
-  if(offline){ toast("网络连不上，照片传不上去"); return; }
   $("photoInput").click();
 }
 function handlePhotoFile(file){
@@ -784,14 +785,15 @@ function handlePhotoFile(file){
   var img = new Image();
   var url = URL.createObjectURL(file);
   img.onload = function(){
-    var max = 1200, w = img.width, h = img.height;
+    var max = 900, w = img.width, h = img.height;
     if(w > max || h > max){ var s = max / Math.max(w,h); w = Math.round(w*s); h = Math.round(h*s); }
     var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     cv.getContext("2d").drawImage(img, 0, 0, w, h);
     URL.revokeObjectURL(url);
-    var dataUrl = cv.toDataURL("image/jpeg", 0.82);
+    var dataUrl = cv.toDataURL("image/jpeg", 0.75);
     toast("照片上传中…");
-    api("uploadPhoto", { base64:dataUrl.split(",")[1], ext:"jpg" }).then(function(res){
+    var upload = function(){ return api("uploadPhoto", { base64:dataUrl.split(",")[1], ext:"jpg" }, 60000); };
+    upload().catch(function(){ return upload(); }).then(function(res){
       if(res && res.ok && res.url){
         editingPhoto = res.url;
         var pv = $("fPhotoPreview");
