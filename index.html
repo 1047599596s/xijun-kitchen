@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="曦钧大厨房">
 <meta name="theme-color" content="#FDF3DF">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23FFF3D6'/%3E%3Ccircle cx='90' cy='88' r='62' fill='%23FFC61A'/%3E%3Cpath d='M42 104a48 40 0 0 1 96 0z' fill='%23fff'/%3E%3Ccircle cx='90' cy='58' r='9' fill='%23F07D1A'/%3E%3Crect x='36' y='104' width='108' height='12' rx='6' fill='%23F07D1A'/%3E%3Ccircle cx='74' cy='88' r='5' fill='%234A2F1B'/%3E%3Ccircle cx='106' cy='88' r='5' fill='%234A2F1B'/%3E%3Cpath d='M78 98q12 10 24 0' stroke='%234A2F1B' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/1047599596s/xijun-kitchen/main/photos/1797079115320-54382.png">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/1047599596s/xijun-kitchen/main/photos/1797079115320-54382.png">
 <style>
 :root{
   --bg:#FDF3DF; --bg2:#FBEBCE; --card:#FFFFFF; --ink:#4A2F1B; --muted:#9A8570;
@@ -49,17 +50,17 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ---------- header ---------- */
 .banner{border-radius:26px;background:linear-gradient(180deg,#DCD5F7,#CFC7F2);padding:14px 10px 0;overflow:hidden;position:relative}
 .banner svg{display:block;width:100%;height:auto}
-.kitchen-card{background:var(--card);border-radius:26px;box-shadow:var(--shadow);padding:20px 18px 16px;margin-top:-26px;position:relative;z-index:2}
-.kitchen-card h1{margin:0;font-size:27px;text-align:center;letter-spacing:1px}
-.kitchen-goal{text-align:center;color:var(--muted);font-size:14px;margin:6px 0 16px}
-.head-row{display:flex;gap:8px;flex-wrap:wrap}
-.search-box{flex:1 1 38%;display:flex;align-items:center;gap:6px;background:#FFF8EA;border:2px solid var(--line);border-radius:14px;padding:0 10px;min-height:46px}
+.kitchen-card{background:var(--card);border-radius:26px;box-shadow:var(--shadow);padding:18px 16px 14px;margin-top:-26px;position:relative;z-index:2}
+.kitchen-card h1{margin:0;font-size:26px;text-align:center;letter-spacing:1px}
+.kitchen-goal{text-align:center;color:var(--muted);font-size:14px;margin:6px 0 14px}
+.head-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.search-box{grid-column:1/-1;display:flex;align-items:center;gap:6px;background:#FFF8EA;border:2px solid var(--line);border-radius:14px;padding:0 12px;min-height:46px}
 .search-box input{border:none;background:none;flex:1;min-width:0;font-size:15px}
 .search-box input:focus{outline:none}
-.date-meal{flex:1 1 52%;display:flex;align-items:center;gap:4px;background:#FFF8EA;border:2px solid var(--line);border-radius:14px;padding:0 8px;min-height:46px}
-.date-meal input[type=date]{border:none;background:none;font-size:14px;width:118px}
-.date-meal select{border:none;background:none;font-size:15px;font-weight:600}
-.head-row .btn{flex:1 1 40%;min-height:46px;padding:8px 14px;font-size:15px}
+.date-meal{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;background:#FFF8EA;border:2px solid var(--line);border-radius:14px;padding:0 10px;min-height:46px}
+.date-meal input[type=date]{border:none;background:none;font-size:15px;min-width:158px;text-align:center;color:var(--ink)}
+.date-meal select{border:none;background:none;font-size:15px;font-weight:600;color:var(--ink)}
+.head-row .btn{min-height:46px;padding:8px 10px;font-size:15px;white-space:nowrap}
 #saveState{text-align:center;color:var(--muted);font-size:12px;margin-top:10px;min-height:16px}
 #offlineBanner{background:#FDECEC;color:#A62B2F;border-radius:14px;padding:10px 14px;font-size:14px;margin:12px 0 0;text-align:center}
 
@@ -201,7 +202,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 </div>
 
 <div id="app" class="hidden">
-  <div id="offlineBanner" class="hidden">网络连不上，显示的是初始菜单，改动可能存不上。检查网络后刷新页面。</div>
+  <div id="offlineBanner" class="hidden">网络连不上，显示的是这台手机上次同步的菜单，改动存不上。检查网络后刷新页面。</div>
 
   <!-- 点菜 -->
   <section id="tab-order">
@@ -282,7 +283,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.0";
+var APP_VERSION = "v1.1";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -399,7 +400,17 @@ function seedDoc(){
 }
 
 /* ================= 状态 ================= */
-var doc = null, docVersion = 0, offline = false;
+var doc = null, docVersion = 0, offline = false, syncing = false;
+function cacheDoc(){
+  try{ localStorage.setItem("kitchen-doc-cache", JSON.stringify({version:docVersion, doc:doc})); }catch(e){}
+}
+function cachedDoc(){
+  try{
+    var c = JSON.parse(localStorage.getItem("kitchen-doc-cache") || "null");
+    if(c && c.doc && c.doc.dishes) return c;
+  }catch(e){}
+  return null;
+}
 var nickname = localStorage.getItem("kitchen-nickname") || "";
 var cart = {};                       // dishId -> qty
 var selCatId = null, searchText = "", manageMode = false;
@@ -438,9 +449,13 @@ function orderedCount(dishId){
 /* ================= 后端 ================= */
 function api(action, payload){
   var body = Object.assign({ password:KITCHEN_PASSWORD, action:action }, payload||{});
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 15000) : null;
   return fetch(BACKEND_URL, {
-    method:"POST", headers:{ "Content-Type":"text/plain" }, body:JSON.stringify(body)
-  }).then(function(r){ return r.json(); });
+    method:"POST", headers:{ "Content-Type":"text/plain" }, body:JSON.stringify(body),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(function(r){ if(timer) clearTimeout(timer); return r.json(); })
+    .catch(function(e){ if(timer) clearTimeout(timer); throw e; });
 }
 function setSaveState(txt){ var el = $("saveState"); if(el) el.textContent = txt; }
 function scheduleSave(){
@@ -455,10 +470,10 @@ function doSave(){
   api("save", { doc:doc, baseVersion:docVersion }).then(function(res){
     saving = false;
     if(res && res.ok){
-      doc = res.doc; docVersion = res.version;
+      doc = res.doc; docVersion = res.version; cacheDoc();
       setSaveState("已保存"); renderAll(false);
     } else if(res && res.error === "conflict" && res.doc){
-      doc = res.doc; docVersion = res.version;
+      doc = res.doc; docVersion = res.version; cacheDoc();
       setSaveState("已同步最新数据");
       toast("数据已更新，请重试刚才的操作");
       renderAll(false);
@@ -474,6 +489,7 @@ function doSave(){
 }
 /* 所有改动走这里：离线时拦下并提示 */
 function mutate(fn){
+  if(syncing){ toast("正在同步最新数据，稍等一下"); return false; }
   if(offline){ toast("网络连不上，改动存不上"); return false; }
   fn(); renderAll(false); scheduleSave(); return true;
 }
@@ -489,7 +505,7 @@ function refreshDoc(){
   api("load", {}).then(function(res){
     refreshing = false;
     if(res && res.ok && res.doc && (res.version || 0) > docVersion){
-      doc = res.doc; docVersion = res.version;
+      doc = res.doc; docVersion = res.version; cacheDoc();
       setSaveState("已同步最新数据");
       renderAll(false);
     }
@@ -627,6 +643,7 @@ function fallbackCopy(text){
 function placeOrder(){
   var ids = Object.keys(cart);
   if(!ids.length){ toast("先选几道菜，再下单"); return; }
+  if(syncing){ toast("正在同步最新数据，稍等一下再下单"); return; }
   if(offline){ toast("网络连不上，下单存不上"); return; }
   var date = $("orderDate").value || todayStr();
   var meal = $("orderMeal").value;
@@ -1427,17 +1444,28 @@ function enterApp(){
   $("tabBar").classList.remove("hidden");
   $("bannerArt").innerHTML = bannerSVG();
   $("orderDate").value = todayStr();
+  /* 先用本机缓存（没有就用初始菜单）立刻显示，服务器数据后台同步，不等网络 */
+  var c = cachedDoc();
+  if(c){ doc = c.doc; docVersion = c.version || 0; }
+  else { doc = seedDoc(); docVersion = 0; }
+  offline = false; syncing = true;
+  $("orderMeal").value = doc.kitchen.defaultMeal || "晚餐";
+  renderAll(false);
+  switchTab("order");
+  setSaveState("正在同步最新数据…");
   api("load", {}).then(function(res){
     if(res && res.ok && res.doc){
-      doc = res.doc; docVersion = res.version || 0; offline = false;
+      doc = res.doc; docVersion = res.version || 0; offline = false; cacheDoc();
+      setSaveState("已同步");
     } else { throw new Error("bad load"); }
   }).catch(function(){
-    doc = seedDoc(); docVersion = 0; offline = true;
+    offline = true;
     $("offlineBanner").classList.remove("hidden");
+    setSaveState("");
   }).then(function(){
+    syncing = false;
     $("orderMeal").value = doc.kitchen.defaultMeal || "晚餐";
     renderAll(false);
-    switchTab("order");
     if(!nickname) openNicknameForm(true);
     else touchMember(false);
   });
