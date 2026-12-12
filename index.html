@@ -289,7 +289,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.2";
+var APP_VERSION = "v1.3";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -1053,6 +1053,7 @@ function renderFridge(){
       var e = expiryInfo(x);
       var exp = x.expiryDate ? '<span class="tile-exp tag '+e.cls+'">'+esc(e.label)+'</span>' : '';
       html += '<div class="lib-tile" data-act="fridgeEdit" data-id="'+x.id+'">'
+        + '<button class="tile-del" data-act="fridgeDel" data-id="'+x.id+'" aria-label="删除">✕</button>'
         + '<div class="tile-ic">'+esc(x.name.charAt(0))+'</div>'
         + '<div class="tile-name">'+esc(x.name)+'</div>'
         + '<div class="tile-amt">'+esc(x.amount || "")+'</div>'
