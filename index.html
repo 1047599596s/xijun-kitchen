@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="曦钧大厨房">
 <meta name="theme-color" content="#FDF3DF">
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/1047599596s/xijun-kitchen/main/photos/1797079115320-54382.png">
-<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/1047599596s/xijun-kitchen/main/photos/1797079115320-54382.png">
+<link rel="apple-touch-icon" href="https://gcore.jsdelivr.net/gh/1047599596s/xijun-kitchen@main/photos/1797079115320-54382.png">
+<link rel="icon" type="image/png" href="https://gcore.jsdelivr.net/gh/1047599596s/xijun-kitchen@main/photos/1797079115320-54382.png">
 <style>
 :root{
   --bg:#FDF3DF; --bg2:#FBEBCE; --card:#FFFFFF; --ink:#4A2F1B; --muted:#9A8570;
@@ -290,7 +290,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
 if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
-var APP_VERSION = "v1.7";
+var APP_VERSION = "v1.8";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -455,6 +455,12 @@ var LIB_CATS = ["肉蛋禽","海鲜","叶菜","瓜豆","菌菇","主食","配菜
 
 /* ================= 工具 ================= */
 function $(id){ return document.getElementById(id); }
+/* 照片显示走镜像，原始地址国内常加载不出来 */
+function imgUrl(u){
+  if(!u) return u;
+  return u.replace("https://raw.githubusercontent.com/1047599596s/xijun-kitchen/main/",
+    "https://gcore.jsdelivr.net/gh/1047599596s/xijun-kitchen@main/");
+}
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 function uid(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
@@ -606,7 +612,7 @@ function renderOrder(){
 }
 function dishCardHTML(d){
   var photo = d.photo
-    ? '<img class="dish-photo" src="'+esc(d.photo)+'" alt="">'
+    ? '<img class="dish-photo" src="'+esc(imgUrl(d.photo))+'" alt="">'
     : '<div class="dish-ph">'+clocheSVG(38)+'</div>';
   var cnt = orderedCount(d.id);
   var sub = cnt ? '<div class="dish-sub">已点 '+cnt+' 次</div>' : '';
@@ -717,7 +723,7 @@ function openDishDetail(id){
   var d = dishById(id); if(!d) return;
   var cat = catById(d.categoryId);
   var photo = d.photo
-    ? '<img class="detail-photo" src="'+esc(d.photo)+'" alt="">'
+    ? '<img class="detail-photo" src="'+esc(imgUrl(d.photo))+'" alt="">'
     : '<div class="detail-ph">'+clocheSVG(84)+'</div>';
   var ings = d.ingredients.length
     ? '<div class="ing-tags">' + d.ingredients.map(function(x){
@@ -756,7 +762,7 @@ function openDishForm(id){
     + '<div class="field"><label>分类</label><select id="fDishCat">'+catOpts+'</select></div>'
     + '<div class="field"><label>照片（选填）</label><div class="photo-pick">'
     + '<span id="fPhotoPreview">' + (editingPhoto
-        ? '<img src="'+esc(editingPhoto)+'" alt="">'
+        ? '<img src="'+esc(imgUrl(editingPhoto))+'" alt="">'
         : '<span class="dish-ph">'+clocheSVG(38)+'</span>') + '</span>'
     + '<button class="btn btn-soft btn-sm" data-act="pickPhoto">拍照 / 选照片</button>'
     + (editingPhoto ? '<button class="btn btn-sm" style="background:#FDECEC;color:var(--red)" data-act="clearPhoto">去掉</button>' : '')
@@ -812,19 +818,19 @@ function handlePhotoFile(file){
   var img = new Image();
   var url = URL.createObjectURL(file);
   img.onload = function(){
-    var max = 900, w = img.width, h = img.height;
+    var max = 800, w = img.width, h = img.height;
     if(w > max || h > max){ var s = max / Math.max(w,h); w = Math.round(w*s); h = Math.round(h*s); }
     var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     cv.getContext("2d").drawImage(img, 0, 0, w, h);
     URL.revokeObjectURL(url);
-    var dataUrl = cv.toDataURL("image/jpeg", 0.75);
+    var dataUrl = cv.toDataURL("image/jpeg", 0.72);
     toast("照片上传中…");
     var upload = function(){ return api("uploadPhoto", { base64:dataUrl.split(",")[1], ext:"jpg" }, 60000); };
     upload().catch(function(){ return upload(); }).then(function(res){
       if(res && res.ok && res.url){
         editingPhoto = res.url;
         var pv = $("fPhotoPreview");
-        if(pv) pv.innerHTML = '<img src="'+esc(res.url)+'" alt="">';
+        if(pv) pv.innerHTML = '<img src="'+esc(imgUrl(res.url))+'" alt="">';
         toast("照片已上传，记得点保存");
       } else toast("照片上传失败：" + ((res && res.error) || "网络问题"));
     }).catch(function(){ toast("照片上传失败，网络连不上"); });
