@@ -289,7 +289,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 "use strict";
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
-var APP_VERSION = "v1.3";
+var APP_VERSION = "v1.4";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -406,7 +406,8 @@ function seedDoc(){
 }
 
 /* ================= 状态 ================= */
-var doc = null, docVersion = 0, offline = false, syncing = false;
+var doc = null, docVersion = 0, offline = false, syncing = false, localDirty = false;
+var deletedFridgeIds = {};
 function cacheDoc(){
   try{ localStorage.setItem("kitchen-doc-cache", JSON.stringify({version:docVersion, doc:doc})); }catch(e){}
 }
@@ -471,12 +472,13 @@ function scheduleSave(){
   saveTimer = setTimeout(doSave, 400);
 }
 function doSave(){
+  if(syncing){ saveQueued = true; return; }
   if(saving){ saveQueued = true; return; }
   saving = true;
   api("save", { doc:doc, baseVersion:docVersion }).then(function(res){
     saving = false;
     if(res && res.ok){
-      doc = res.doc; docVersion = res.version; cacheDoc();
+      doc = res.doc; docVersion = res.version; cacheDoc(); deletedFridgeIds = {};
       setSaveState("已保存"); renderAll(false);
     } else if(res && res.error === "conflict" && res.doc){
       doc = res.doc; docVersion = res.version; cacheDoc();
@@ -495,9 +497,10 @@ function doSave(){
 }
 /* 所有改动走这里：离线时拦下并提示 */
 function mutate(fn){
-  if(syncing){ toast("正在同步最新数据，稍等一下"); return false; }
   if(offline){ toast("网络连不上，改动存不上"); return false; }
-  fn(); renderAll(false); scheduleSave(); return true;
+  fn();
+  if(syncing) localDirty = true;
+  renderAll(false); scheduleSave(); return true;
 }
 /* 回到页面时自动拉最新数据：家人改了/删了，这里同步看到 */
 var lastRefreshAt = 0, refreshing = false;
@@ -511,7 +514,9 @@ function refreshDoc(){
   api("load", {}).then(function(res){
     refreshing = false;
     if(res && res.ok && res.doc && (res.version || 0) > docVersion){
-      doc = res.doc; docVersion = res.version; cacheDoc();
+      doc = res.doc; docVersion = res.version;
+      doc.fridge = doc.fridge.filter(function(x){ return !deletedFridgeIds[x.id]; });
+      cacheDoc();
       setSaveState("已同步最新数据");
       renderAll(false);
     }
@@ -649,7 +654,6 @@ function fallbackCopy(text){
 function placeOrder(){
   var ids = Object.keys(cart);
   if(!ids.length){ toast("先选几道菜，再下单"); return; }
-  if(syncing){ toast("正在同步最新数据，稍等一下再下单"); return; }
   if(offline){ toast("网络连不上，下单存不上"); return; }
   var date = $("orderDate").value || todayStr();
   var meal = $("orderMeal").value;
@@ -1468,7 +1472,6 @@ document.addEventListener("click", function(e){
         if(oo && oo.status === "已做完"){
           mutate(function(){ oo.status = "待做"; });
         } else if(oo){
-          if(syncing){ toast("正在同步最新数据，稍等一下"); break; }
           if(offline){ toast("网络连不上，先别标记"); break; }
           openDeductSheet(id);
         }
@@ -1525,8 +1528,9 @@ document.addEventListener("click", function(e){
       case "fridgeSave": saveFridgeForm(); break;
       case "fridgeDel":
         askConfirm("删除食材", "确定从冰箱删掉它吗？", "删除", function(){
-          mutate(function(){ doc.fridge = doc.fridge.filter(function(x){return x.id!==id;}); });
-          toast("已删掉");
+          deletedFridgeIds[id] = true;
+          if(mutate(function(){ doc.fridge = doc.fridge.filter(function(x){return x.id!==id;}); }))
+            toast("已删掉");
         });
         break;
       case "libTap": openLibTap(id); break;
@@ -1631,8 +1635,15 @@ function enterApp(){
   setSaveState("正在同步最新数据…");
   api("load", {}).then(function(res){
     if(res && res.ok && res.doc){
-      doc = res.doc; docVersion = res.version || 0; offline = false; cacheDoc();
-      setSaveState("已同步");
+      offline = false;
+      if(localDirty){
+        /* 同步期间用户已经改了（比如删冰箱）：保留本地改动，用新版本号保存，不覆盖 */
+        docVersion = res.version || 0;
+        setSaveState("正在保存你的改动…");
+      } else {
+        doc = res.doc; docVersion = res.version || 0; cacheDoc();
+        setSaveState("已同步");
+      }
     } else { throw new Error("bad load"); }
   }).catch(function(){
     offline = true;
@@ -1640,6 +1651,7 @@ function enterApp(){
     setSaveState("");
   }).then(function(){
     syncing = false;
+    if(localDirty && !offline){ localDirty = false; scheduleSave(); }
     $("orderMeal").value = doc.kitchen.defaultMeal || "晚餐";
     renderAll(false);
     if(!nickname) openNicknameForm(true);
