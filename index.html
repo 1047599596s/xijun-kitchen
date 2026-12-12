@@ -290,7 +290,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
 if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
-var APP_VERSION = "v1.8";
+var APP_VERSION = "v1.9";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -1684,7 +1684,7 @@ function enterApp(){
     } else { throw new Error("bad load"); }
   }).catch(function(){
     /* 谷歌后台连不上时，走国内镜像读最新数据（只读，保存仍等后台恢复自动重试） */
-    return fetch("https://cdn.jsdelivr.net/gh/1047599596s/xijun-kitchen@main/data/kitchen.json")
+    return fetch("data/kitchen.json?t=" + Date.now())
       .then(function(r){ return r.json(); })
       .then(function(j){
         if(j && j.doc && !localDirty && (j.version || 0) > docVersion){
