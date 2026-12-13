@@ -155,7 +155,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 .tile-amt{font-size:12px;color:var(--muted);margin-top:2px;min-height:15px}
 .tile-exp{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-top:3px}
 .deduct-row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow)}
-.deduct-row input[type=text]{width:92px;padding:9px;border:2px solid var(--line);border-radius:12px;font-size:15px;text-align:center;background:#FFFDF7}
+.deduct-row input[type=text],.deduct-row input[type=number]{width:92px;padding:9px;border:2px solid var(--line);border-radius:12px;font-size:15px;text-align:center;background:#FFFDF7}
 .deduct-warn{color:var(--red);font-size:12px;margin-top:2px}
 /* modal / sheet */
 #modalWrap{position:fixed;inset:0;background:rgba(74,47,27,.45);z-index:120;display:none;align-items:flex-end;justify-content:center}
@@ -166,13 +166,15 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 .sheet-close{width:38px;height:38px;border-radius:50%;background:#FFF3D6;font-size:17px;color:#8A5A00;flex:none}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px;font-weight:600}
-.field input[type=text],.field input[type=date],.field select,.field textarea{
+.field input[type=text],.field input[type=number],.field input[type=date],.field select,.field textarea{
   width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:#fff;font-size:16px}
 .field textarea{min-height:96px;resize:vertical}
 .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--yellow)}
 .ing-row{display:flex;gap:8px;margin-bottom:8px}
 .ing-row input{padding:11px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;min-width:0}
-.ing-row .ing-name{flex:1.4}.ing-row .ing-amt{flex:1}
+.ing-row .ing-name{flex:1.4}.ing-row .ing-qty{flex:.8}.ing-row .ing-unit{flex:.9;padding:11px 6px;border:2px solid var(--line);border-radius:12px;background:#fff;min-width:0}
+.qty-row{display:flex;gap:8px}.qty-row input{flex:1.4;min-width:0}.qty-row select{flex:1;min-width:0}
+.sub-row{display:flex;gap:8px;align-items:center}.sub-row input{flex:1;min-width:0;padding:11px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;font-size:16px}.sub-row .sub-unit{color:var(--muted);font-weight:600}
 .ing-row button{width:44px;flex:none;border-radius:12px;background:#FDECEC;color:var(--red);font-size:18px}
 .photo-pick{display:flex;align-items:center;gap:12px}
 .photo-pick img,.photo-pick .dish-ph{width:84px;height:84px;border-radius:16px;object-fit:cover}
@@ -290,7 +292,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
 if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
-var APP_VERSION = "v1.9";
+var APP_VERSION = "v2.0";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -434,7 +436,7 @@ function scheduleRetry(){
     if(pendingDoc() && !saving && !syncing) doSave();
   }, 30000);
 }
-function cacheDoc(){
+function cacheDoc(){ normalizeDoc();
   try{ localStorage.setItem("kitchen-doc-cache", JSON.stringify({version:docVersion, doc:doc})); }catch(e){}
 }
 function cachedDoc(){
@@ -727,7 +729,7 @@ function openDishDetail(id){
     : '<div class="detail-ph">'+clocheSVG(84)+'</div>';
   var ings = d.ingredients.length
     ? '<div class="ing-tags">' + d.ingredients.map(function(x){
-        return '<span class="tag">'+esc(x.name)+(x.amount?" "+esc(x.amount):"")+'</span>';
+        normalizeQtyItem(x); return '<span class="tag">'+esc(x.name)+(amtStr(x)?" "+esc(amtStr(x)):"")+'</span>';
       }).join("") + '</div>'
     : '<p style="color:var(--muted);margin:0">还没填食材，点「编辑菜品」补上，菜篮就能自动列待买清单。</p>';
   var steps = d.steps.length
@@ -777,8 +779,10 @@ function openDishForm(id){
     + (d ? '<button class="btn btn-block" style="background:#FDECEC;color:var(--red);margin-top:10px" data-act="delDish" data-id="'+d.id+'">删除这道菜</button>' : ''));
 }
 function ingRowHTML(x){
+  normalizeQtyItem(x);
   return '<div class="ing-row"><input class="ing-name" type="text" placeholder="食材名" value="'+esc(x.name)+'">'
-    + '<input class="ing-amt" type="text" placeholder="用量" value="'+esc(x.amount)+'">'
+    + '<input class="ing-qty" type="number" inputmode="decimal" step="any" min="0" placeholder="数量" value="'+(x.qty===null||x.qty===undefined?"":esc(x.qty))+'">'
+    + '<select class="ing-unit" aria-label="单位">'+unitOptions(x.unit||"")+'</select>'
     + '<button data-act="delIngRow" aria-label="删掉">✕</button></div>';
 }
 function saveDishForm(){
@@ -787,8 +791,9 @@ function saveDishForm(){
   var ings = [];
   document.querySelectorAll("#fIngList .ing-row").forEach(function(r){
     var n = r.querySelector(".ing-name").value.trim();
-    var a = r.querySelector(".ing-amt").value.trim();
-    if(n) ings.push({ name:n, amount:a });
+    var qv = r.querySelector(".ing-qty").value.trim();
+    var u = r.querySelector(".ing-unit").value;
+    if(n){ var ing = { name:n, amount:"" }; setQty(ing, qv===""?null:parseFloat(qv), u); ings.push(ing); }
   });
   var steps = $("fDishSteps").value.split("\n").map(function(s){return s.trim();}).filter(Boolean);
   var data = { name:name, categoryId:$("fDishCat").value, photo:editingPhoto,
@@ -1053,6 +1058,54 @@ function openBasketAdd(prefillName){
     + '<button class="btn btn-primary btn-block" data-act="basketAddSave">加到待买清单</button>');
 }
 
+
+/* ================= 数量/单位拆分（v2.0） =================
+   冰箱食材与菜谱食材统一存 qty(数字)+unit(单位)，amount 保留为
+   "2 斤" 这样的合并显示串，兼容旧数据/旧页面。旧合并串在载入时拆开。 */
+var UNITS = ["个","斤","克","千克","毫升","升","袋","盒","瓶","根","把","块","片","勺","碗","包","罐","条","只","份"];
+function unitOptions(sel){
+  var list = UNITS.slice();
+  if(sel && list.indexOf(sel) === -1) list.unshift(sel);
+  return '<option value=""'+(!sel?" selected":"")+'>无单位</option>'
+    + list.map(function(u){ return '<option value="'+esc(u)+'"'+(u===sel?" selected":"")+'>'+esc(u)+'</option>'; }).join("");
+}
+function amtStr(x){
+  if(x && x.qty !== null && x.qty !== undefined && x.qty !== "")
+    return fmtNum(parseFloat(x.qty)) + (x.unit ? " " + x.unit : "");
+  return (x && x.amount) || "";
+}
+function setQty(x, qty, unit){
+  x.qty = (qty === null || qty === undefined || qty === "" || isNaN(qty)) ? null : Math.round(qty*100)/100;
+  x.unit = unit || "";
+  x.amount = x.qty === null ? (x.amount || "") : amtStr(x);
+  if(x.qty === null && !unit) x.amount = x.amount || "";
+  return x;
+}
+function normalizeQtyItem(x){
+  if(!x) return x;
+  if(x.qty === undefined){
+    var p = parseAmt(x.amount);
+    if(p){ x.qty = p.num; x.unit = p.unit; }
+    else { x.qty = null; x.unit = x.unit || ""; }
+  }
+  if(x.qty !== null && x.qty !== undefined) x.amount = amtStr(x);
+  return x;
+}
+function normalizeDoc(){
+  if(!doc) return;
+  (doc.fridge || []).forEach(normalizeQtyItem);
+  (doc.dishes || []).forEach(function(d){ (d.ingredients || []).forEach(normalizeQtyItem); });
+}
+function qtyFieldsHTML(qtyId, unitId, qty, unit){
+  return '<div class="qty-row">'
+    + '<input type="number" inputmode="decimal" step="any" min="0" id="'+qtyId+'" value="'+(qty===null||qty===undefined?"":esc(qty))+'" placeholder="数量，比如 3">'
+    + '<select id="'+unitId+'" aria-label="单位">'+unitOptions(unit||"")+'</select></div>';
+}
+function readQty(qtyId, unitId){
+  var v = $(qtyId).value.trim();
+  return { qty: v === "" ? null : parseFloat(v), unit: $(unitId).value };
+}
+
 /* ================= 食记：冰箱 ================= */
 function expiryInfo(item){
   if(!item.expiryDate) return { label:item.zone, cls:"tag-grey", days:null };
@@ -1065,6 +1118,7 @@ function expiryInfo(item){
   return { label:"还剩"+days+"天", cls:"tag-grey", days:days };
 }
 function renderFridge(){
+  normalizeDoc();
   var items = doc.fridge.slice();
   var soon = items.filter(function(x){ var d = expiryInfo(x).days; return d !== null && d >= 0 && d <= 3; }).length;
   var expired = items.filter(function(x){ var d = expiryInfo(x).days; return d !== null && d < 0; }).length;
@@ -1095,7 +1149,7 @@ function renderFridge(){
         + '<button class="tile-del" data-act="fridgeDel" data-id="'+x.id+'" aria-label="删除">✕</button>'
         + '<div class="tile-ic">'+esc(x.name.charAt(0))+'</div>'
         + '<div class="tile-name">'+esc(x.name)+'</div>'
-        + '<div class="tile-amt">'+esc(x.amount || "")+'</div>'
+        + '<div class="tile-amt">'+esc(amtStr(x))+'</div>'
         + exp + '</div>';
     });
     html += '</div>';
@@ -1116,11 +1170,19 @@ function openFridgeForm(id, prefillName){
   editingFridgeId = id || null;
   var x = id ? doc.fridge.find(function(f){return f.id===id;}) : null;
   var libOpts = doc.ingredientLib.map(function(i){ return '<option value="'+esc(i.name)+'">'; }).join("");
+  normalizeDoc();
   openSheet(sheetHead(x ? "编辑冰箱食材" : "添加冰箱食材")
     + '<div class="field"><label>名称（可以从食材库里选）</label>'
     + '<input type="text" id="fFridgeName" list="libList" value="'+esc(x?x.name:(prefillName||""))+'" placeholder="比如：鸡蛋">'
     + '<datalist id="libList">'+libOpts+'</datalist></div>'
-    + '<div class="field"><label>数量（选填）</label><input type="text" id="fFridgeAmt" value="'+esc(x?x.amount:"")+'" placeholder="比如：6个"></div>'
+    + '<div class="field"><label>数量 / 单位（选填，分开填方便直接减）</label>'
+    + qtyFieldsHTML("fFridgeQty","fFridgeUnit", x?x.qty:null, x?x.unit:"") + '</div>'
+    + (x && x.qty !== null && x.qty !== undefined
+        ? '<div class="field"><label>用掉一点？直接减（现在 '+esc(amtStr(x))+'）</label>'
+          + '<div class="sub-row"><input type="number" inputmode="decimal" step="any" min="0" id="fFridgeSub" placeholder="减多少">'
+          + '<span class="sub-unit">'+esc(x.unit||"")+'</span>'
+          + '<button class="btn btn-soft btn-sm" data-act="fridgeSubtract">减掉</button></div></div>'
+        : '')
     + '<div class="field"><label>放在哪</label><select id="fFridgeZone">'
     + ["冷藏","冷冻","常温"].map(function(z){
         return '<option'+((x?x.zone:"冷藏")===z?" selected":"")+'>'+z+'</option>';
@@ -1132,8 +1194,14 @@ function openFridgeForm(id, prefillName){
 function saveFridgeForm(){
   var name = $("fFridgeName").value.trim();
   if(!name){ toast("先填名称"); return; }
-  var data = { name:name, amount:$("fFridgeAmt").value.trim(),
-    zone:$("fFridgeZone").value, expiryDate:$("fFridgeExpiry").value };
+  var q = readQty("fFridgeQty","fFridgeUnit");
+  if(q.qty !== null && (isNaN(q.qty) || q.qty < 0)){ toast("数量填数字就行"); return; }
+  var data = { name:name, zone:$("fFridgeZone").value, expiryDate:$("fFridgeExpiry").value };
+  setQty(data, q.qty, q.unit);
+  if(q.qty === null){
+    var oldX = editingFridgeId ? doc.fridge.find(function(f){return f.id===editingFridgeId;}) : null;
+    data.amount = (oldX && (oldX.qty===null||oldX.qty===undefined)) ? (oldX.amount||"") : "";
+  }
   var ok = mutate(function(){
     if(editingFridgeId){
       var x = doc.fridge.find(function(f){return f.id===editingFridgeId;});
@@ -1145,6 +1213,26 @@ function saveFridgeForm(){
   if(ok){ closeSheet(); toast("已保存到冰箱"); }
 }
 
+
+function subtractFridge(){
+  var x = doc.fridge.find(function(f){return f.id===editingFridgeId;});
+  if(!x) return;
+  normalizeQtyItem(x);
+  var v = parseFloat($("fFridgeSub").value);
+  if(isNaN(v) || v <= 0){ toast("先填要减多少"); return; }
+  var left = Math.round((x.qty - v)*100)/100;
+  if(left <= 0){
+    askConfirm("用完了", "「"+x.name+"」减完就没了，从冰箱删掉吗？", "删掉", function(){
+      if(mutate(function(){ doc.fridge = doc.fridge.filter(function(f){return f.id!==x.id;}); })){
+        closeSheet(); toast(x.name+" 已用完删掉");
+      }
+    });
+    return;
+  }
+  if(mutate(function(){ setQty(x, left, x.unit); })){
+    closeSheet(); toast(x.name+" 还剩 "+amtStr(x));
+  }
+}
 
 /* ================= 数量解析 / 扣库存 / 买好进冰箱 ================= */
 function parseAmt(str){
@@ -1165,7 +1253,8 @@ function openDeductSheet(orderId){
     var d = dishById(it.dishId);
     if(!d) return;
     d.ingredients.forEach(function(ing){
-      var p = parseAmt(ing.amount);
+      normalizeQtyItem(ing);
+      var p = (ing.qty !== null && ing.qty !== undefined) ? { num:ing.qty, unit:ing.unit||"" } : parseAmt(ing.amount);
       var cur = needs[ing.name] || { name:ing.name, num:0, unit:p ? p.unit : "", raw:[], bad:false };
       if(p){
         if(cur.raw.length && !unitsOk(cur.unit, p.unit)) cur.bad = true;
@@ -1186,17 +1275,20 @@ function openDeductSheet(orderId){
   var rows = names.map(function(name, i){
     var n = needs[name];
     var f = doc.fridge.find(function(x){ return x.name === name; });
-    var fp = f ? parseAmt(f.amount) : null;
+    if(f) normalizeQtyItem(f);
+    var fp = (f && f.qty !== null && f.qty !== undefined) ? { num:f.qty, unit:f.unit||"" } : null;
     var mismatch = !f || n.bad || !fp || !unitsOk(n.unit, fp.unit);
     var warn = !f ? "冰箱里没有这样，不扣"
-      : (mismatch ? "单位对不上（菜谱 "+esc(n.raw.join("+"))+" / 冰箱 "+esc(f.amount||"没填数量")+"），改成同单位再扣" : "");
-    var deductVal = n.bad ? "" : fmtNum(n.num) + n.unit;
+      : (!fp ? "冰箱里没填数量，扣不了"
+      : (mismatch ? "单位对不上（菜谱 "+esc(n.raw.join("+"))+" / 冰箱 "+esc(amtStr(f))+"），右边按冰箱单位自己填扣多少，再点圆圈" : ""));
+    var deductVal = (!n.bad && fp && unitsOk(n.unit, fp.unit)) ? fmtNum(n.num) : "";
     return '<div class="deduct-row">'
       + '<button class="check'+(mismatch ? "" : " on")+'" data-act="deductToggle" data-idx="'+i+'">'+(mismatch ? "" : "✓")+'</button>'
       + '<div class="row-main"><span class="row-title">'+esc(name)+'</span>'
-      + '<div class="row-sub">菜谱要用 '+esc(deductVal || n.raw.join("+"))+(f ? " · 冰箱有 "+esc(f.amount || "没填数量") : "")+'</div>'
+      + '<div class="row-sub">菜谱要用 '+esc(n.bad ? n.raw.join("+") : fmtNum(n.num)+(n.unit?" "+n.unit:""))+(f ? " · 冰箱有 "+esc(amtStr(f) || "没填数量") : "")+'</div>'
       + (warn ? '<div class="deduct-warn">'+warn+'</div>' : '') + '</div>'
-      + '<input type="text" id="deductAmt'+i+'" data-name="'+esc(name)+'" value="'+esc(deductVal)+'" placeholder="扣多少">'
+      + '<input type="number" inputmode="decimal" step="any" min="0" id="deductAmt'+i+'" data-name="'+esc(name)+'" value="'+esc(deductVal)+'" placeholder="扣多少">'
+      + (fp && fp.unit ? '<span class="sub-unit">'+esc(fp.unit)+'</span>' : '')
       + '</div>';
   }).join("");
   openSheet(sheetHead("做完了，确认扣冰箱")
@@ -1214,21 +1306,21 @@ function confirmDeduct(){
     var idx = inp.id.replace("deductAmt", "");
     var toggle = document.querySelector('[data-act="deductToggle"][data-idx="'+idx+'"]');
     if(!toggle || !toggle.classList.contains("on")) return;
-    plan.push({ name: inp.dataset.name, amount: inp.value.trim() });
+    plan.push({ name: inp.dataset.name, num: parseFloat(inp.value) });
   });
   var done = [], skipped = [];
   var ok = mutate(function(){
     plan.forEach(function(p){
       var f = doc.fridge.find(function(x){ return x.name === p.name; });
-      var dp = parseAmt(p.amount), fp = f ? parseAmt(f.amount) : null;
-      if(!f || !dp || !fp || !unitsOk(dp.unit, fp.unit)){ skipped.push(p.name); return; }
-      var left = fp.num - dp.num;
+      if(f) normalizeQtyItem(f);
+      if(!f || isNaN(p.num) || p.num <= 0 || f.qty === null || f.qty === undefined){ skipped.push(p.name); return; }
+      var left = Math.round((f.qty - p.num)*100)/100;
       if(left <= 0){
         doc.fridge = doc.fridge.filter(function(x){ return x.id !== f.id; });
         done.push(p.name + " 用完已删");
       } else {
-        f.amount = fmtNum(left) + (fp.unit || dp.unit);
-        done.push(p.name + " 剩 " + f.amount);
+        setQty(f, left, f.unit);
+        done.push(p.name + " 剩 " + amtStr(f));
       }
     });
     o.status = "已做完";
@@ -1244,12 +1336,15 @@ function confirmDeduct(){
 var pendingBought = null;
 function openBoughtSheet(name, amount, source, id){
   pendingBought = { name:name, source:source, id:id || null };
+  normalizeDoc();
   var exist = doc.fridge.find(function(x){ return x.name === name; });
+  var bp = parseAmt(amount);
   openSheet(sheetHead("买好了，放进冰箱")
     + '<p style="color:var(--muted);margin:0 0 14px;font-size:14px">'
-    + (exist ? "冰箱里已有"+esc(name)+" "+esc(exist.amount||"")+"，同单位会自动合并。" : "确认数量和放哪，一次定好。")
+    + (exist ? "冰箱里已有"+esc(name)+" "+esc(amtStr(exist))+"，同单位会自动合并。" : "确认数量和放哪，一次定好。")
     + '</p>'
-    + '<div class="field"><label>'+esc(name)+' 数量</label><input type="text" id="fBoughtAmt" value="'+esc(amount||"")+'" placeholder="比如：10个"></div>'
+    + '<div class="field"><label>'+esc(name)+' 数量 / 单位</label>'
+    + qtyFieldsHTML("fBoughtQty","fBoughtUnit", bp?bp.num:(exist?exist.qty:null), bp?bp.unit:(exist?exist.unit:"")) + '</div>'
     + '<div class="field"><label>放在哪</label><select id="fBoughtZone">'
     + ["冷藏","冷冻","常温"].map(function(z){ return '<option'+((exist?exist.zone:"冷藏")===z?" selected":"")+'>'+z+'</option>'; }).join("")
     + '</select></div>'
@@ -1268,7 +1363,7 @@ function markBought(){
 function confirmBought(toFridge){
   if(!pendingBought){ closeSheet(); return; }
   var name = pendingBought.name;
-  var amount = toFridge ? $("fBoughtAmt").value.trim() : "";
+  var bq = toFridge ? readQty("fBoughtQty","fBoughtUnit") : { qty:null, unit:"" };
   var zone = toFridge ? $("fBoughtZone").value : "冷藏";
   var expiry = toFridge ? $("fBoughtExpiry").value : "";
   var merged = false;
@@ -1276,17 +1371,19 @@ function confirmBought(toFridge){
     markBought();
     if(!toFridge) return;
     var exist = doc.fridge.find(function(x){ return x.name === name; });
-    var np = parseAmt(amount), ep = exist ? parseAmt(exist.amount) : null;
-    if(exist && np && ep && unitsOk(np.unit, ep.unit)){
-      exist.amount = fmtNum(ep.num + np.num) + (ep.unit || np.unit);
+    if(exist) normalizeQtyItem(exist);
+    if(exist && bq.qty !== null && exist.qty !== null && exist.qty !== undefined && unitsOk(bq.unit, exist.unit)){
+      setQty(exist, exist.qty + bq.qty, exist.unit || bq.unit);
       if(expiry) exist.expiryDate = expiry;
       merged = true;
-    } else if(exist && !exist.amount){
-      exist.amount = amount; exist.zone = zone;
+    } else if(exist && (exist.qty === null || exist.qty === undefined) && !exist.amount){
+      setQty(exist, bq.qty, bq.unit); exist.zone = zone;
       if(expiry) exist.expiryDate = expiry;
       merged = true;
     } else {
-      doc.fridge.push({ id:uid("fr"), name:name, amount:amount, zone:zone, expiryDate:expiry, addedAt:Date.now() });
+      var nf = { id:uid("fr"), name:name, amount:"", zone:zone, expiryDate:expiry, addedAt:Date.now() };
+      setQty(nf, bq.qty, bq.unit);
+      doc.fridge.push(nf);
     }
   });
   pendingBought = null;
@@ -1561,6 +1658,7 @@ document.addEventListener("click", function(e){
       case "fridgeAdd": openFridgeForm(null, ""); break;
       case "fridgeEdit": openFridgeForm(id, ""); break;
       case "fridgeSave": saveFridgeForm(); break;
+      case "fridgeSubtract": subtractFridge(); break;
       case "fridgeDel":
         askConfirm("删除食材", "确定从冰箱删掉它吗？", "删除", function(){
           deletedFridgeIds[id] = true;
@@ -1733,7 +1831,7 @@ if(sessionStorage.getItem("kitchen-unlocked") === "1"){
 window.K = {
   get doc(){ return doc; }, get version(){ return docVersion; },
   get cart(){ return cart; }, get offline(){ return offline; },
-  seedDoc: seedDoc, APP_VERSION: APP_VERSION
+  seedDoc: seedDoc, APP_VERSION: APP_VERSION, openDeductSheet: openDeductSheet, normalizeDoc: normalizeDoc
 };
 </script>
 </body>
