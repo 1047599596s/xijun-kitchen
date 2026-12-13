@@ -202,7 +202,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
   <div class="gate-card">
     <div id="gateIcon"></div>
     <h1 id="gateTitle">曦钧大厨房</h1>
-    <p id="gateSub">输入厨房密码，开始点菜</p>
+    <p id="gateSub">输入厨房密码，开始点菜<br>只输这一次，以后打开直接进</p>
     <input id="gateInput" type="password" inputmode="numeric" placeholder="密码" autocomplete="off">
     <button class="btn btn-primary btn-block" id="gateBtn">进入厨房</button>
     <div class="gate-err" id="gateErr"></div>
@@ -292,7 +292,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
 if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
-var APP_VERSION = "v2.1";
+var APP_VERSION = "v2.2";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -446,7 +446,33 @@ function cachedDoc(){
   }catch(e){}
   return null;
 }
-var nickname = localStorage.getItem("kitchen-nickname") || "";
+var nickname = ""; try{ nickname = localStorage.getItem("kitchen-nickname") || ""; }catch(e){}
+/* 记住登录：localStorage + cookie 双存。iOS 主屏幕 App 与 Safari 存储分开，
+   各输一次；任一存储被系统清理时另一个兜底并自动恢复。 */
+function rememberLogin(){
+  var v = JSON.stringify({ pw:KITCHEN_PASSWORD, nick:nickname });
+  try{ localStorage.setItem("kitchen-login", v); }catch(e){}
+  try{ document.cookie = "kitchen-login=" + encodeURIComponent(v)
+    + "; max-age=31536000; path=/; SameSite=Lax"
+    + (location.protocol === "https:" ? "; Secure" : ""); }catch(e){}
+}
+function forgetLogin(){
+  try{ localStorage.removeItem("kitchen-login"); sessionStorage.removeItem("kitchen-unlocked"); }catch(e){}
+  try{ document.cookie = "kitchen-login=; max-age=0; path=/; SameSite=Lax"
+    + (location.protocol === "https:" ? "; Secure" : ""); }catch(e){}
+}
+function readSavedLogin(){
+  var v = null;
+  try{ v = JSON.parse(localStorage.getItem("kitchen-login") || "null"); }catch(e){}
+  if(v && v.pw) return v;
+  try{
+    var m = document.cookie.match(/(?:^|; )kitchen-login=([^;]*)/);
+    if(m){ v = JSON.parse(decodeURIComponent(m[1]));
+      if(v && v.pw){ try{ localStorage.setItem("kitchen-login", JSON.stringify(v)); }catch(e){} return v; } }
+  }catch(e){}
+  return null;
+}
+
 var cart = {};                       // dishId -> qty
 var selCatId = null, searchText = "", manageMode = false;
 var recordsSeg = "orders";
@@ -1461,7 +1487,7 @@ function renderKitchen(){
     + '<span><b>'+esc(nickname)+'</b> <button class="link-btn" data-act="changeNickname">修改</button></span></div>'
     + '<div class="set-row"><span>厨房名称</span>'
     + '<span><b>'+esc(doc.kitchen.name)+'</b> <button class="link-btn" data-act="editKitchen">修改</button></span></div>'
-    + '<div class="set-row"><span>登录</span>'
+    + '<div class="set-row"><span>登录 <span style="color:var(--muted);font-size:13px">已记住，下次直接打开</span></span>'
     + '<button class="link-btn" style="color:#e11d48" data-act="logout">退出登录</button></div>'
     + '</div>'
     + '<div class="version-mark">曦钧大厨房 '+APP_VERSION+'</div>';
@@ -1490,7 +1516,8 @@ function saveNickname(){
   var name = $("fNickname").value.trim();
   if(!name){ toast("先填昵称"); return; }
   nickname = name;
-  localStorage.setItem("kitchen-nickname", name);
+  try{ localStorage.setItem("kitchen-nickname", name); }catch(e){}
+  if(readSavedLogin()) rememberLogin();
   closeSheet();
   touchMember(true);
   renderAll(false);
@@ -1706,7 +1733,7 @@ document.addEventListener("click", function(e){
       }
       case "changeNickname": openNicknameForm(false); break;
       case "logout":
-        try{ localStorage.removeItem("kitchen-login"); sessionStorage.removeItem("kitchen-unlocked"); }catch(e){}
+        forgetLogin();
         $("gateInput").value = ""; $("gateErr").textContent = "";
         $("app").classList.add("hidden"); $("tabBar").classList.add("hidden");
         $("gate").classList.remove("hidden");
@@ -1778,7 +1805,7 @@ function enterApp(){
   setSaveState("正在同步最新数据…");
   api("load", {}).then(function(res){
     if(res && !res.ok && res.error === "密码不对"){
-      try{ localStorage.removeItem("kitchen-login"); }catch(e){}
+      forgetLogin();
       $("gateInput").value = ""; $("app").classList.add("hidden");
       $("tabBar").classList.add("hidden"); $("gate").classList.remove("hidden");
       toast("密码已变更，重新输一下");
@@ -1826,7 +1853,7 @@ function enterApp(){
 function tryGate(){
   var v = $("gateInput").value.trim();
   if(v === KITCHEN_PASSWORD){
-    try{ localStorage.setItem("kitchen-login", JSON.stringify({ pw:v, nick:nickname })); }catch(e){}
+    rememberLogin();
     enterApp();
   } else {
     $("gateErr").textContent = "密码不对，再想想";
@@ -1836,16 +1863,15 @@ function tryGate(){
 $("gateIcon").innerHTML = clocheSVG(72);
 $("gateBtn").addEventListener("click", tryGate);
 $("gateInput").addEventListener("keydown", function(e){ if(e.key === "Enter") tryGate(); });
-var savedLogin = null;
-try{ savedLogin = JSON.parse(localStorage.getItem("kitchen-login") || "null"); }catch(e){}
+var savedLogin = readSavedLogin();
 if(savedLogin && savedLogin.pw === KITCHEN_PASSWORD){
   if(savedLogin.nick && !nickname){ nickname = savedLogin.nick; try{ localStorage.setItem("kitchen-nickname", nickname); }catch(e){} }
   enterApp();               /* 记住登录：直接进，后台同步时校验密码 */
 } else if(sessionStorage.getItem("kitchen-unlocked") === "1"){
-  try{ localStorage.setItem("kitchen-login", JSON.stringify({ pw:KITCHEN_PASSWORD, nick:nickname })); }catch(e){}
+  rememberLogin();
   enterApp();
 } else {
-  try{ localStorage.removeItem("kitchen-login"); }catch(e){}
+  forgetLogin();
   $("gate").classList.remove("hidden");
   setTimeout(function(){ $("gateInput").focus(); }, 100);
 }
