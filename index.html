@@ -292,7 +292,7 @@ input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
 /* ================= 配置 ================= */
 var BACKEND_URL = "https://script.google.com/macros/s/AKfycbzpw9gRJtIvGyrrVo9eSwSg_ZOchNVOYNFiKr6OdMU7i8cF6oSmf7nE-J_aRaCDHGaPDQ/exec";
 if(location.hostname.indexOf("pages.dev") !== -1) BACKEND_URL = "/api";
-var APP_VERSION = "v2.0";
+var APP_VERSION = "v2.1";
 var KITCHEN_PASSWORD = "0627";
 
 /* ================= 图标 ================= */
@@ -1461,6 +1461,8 @@ function renderKitchen(){
     + '<span><b>'+esc(nickname)+'</b> <button class="link-btn" data-act="changeNickname">修改</button></span></div>'
     + '<div class="set-row"><span>厨房名称</span>'
     + '<span><b>'+esc(doc.kitchen.name)+'</b> <button class="link-btn" data-act="editKitchen">修改</button></span></div>'
+    + '<div class="set-row"><span>登录</span>'
+    + '<button class="link-btn" style="color:#e11d48" data-act="logout">退出登录</button></div>'
     + '</div>'
     + '<div class="version-mark">曦钧大厨房 '+APP_VERSION+'</div>';
   $("tab-kitchen").innerHTML = html;
@@ -1520,7 +1522,6 @@ function renderMe(){
     + '<div class="card"><h3>关于</h3>'
     + '<p style="color:var(--muted);margin:0;font-size:14px">自己家的厨房小本本：点菜、菜谱、菜篮、冰箱都在这。免费、不限菜品数量，家人点链接输密码就能用。加到手机主屏幕，打开就像 App 一样。</p>'
     + '</div>'
-    + '<div class="version-mark">曦钧大厨房 '+APP_VERSION+'</div>';
 }
 
 /* ================= 渲染总控 ================= */
@@ -1704,6 +1705,13 @@ document.addEventListener("click", function(e){
         break;
       }
       case "changeNickname": openNicknameForm(false); break;
+      case "logout":
+        try{ localStorage.removeItem("kitchen-login"); sessionStorage.removeItem("kitchen-unlocked"); }catch(e){}
+        $("gateInput").value = ""; $("gateErr").textContent = "";
+        $("app").classList.add("hidden"); $("tabBar").classList.add("hidden");
+        $("gate").classList.remove("hidden");
+        toast("已退出，下次打开重新输密码");
+        break;
       case "saveNickname": saveNickname(); break;
       case "inviteCopy": copyText(inviteText(), "邀请文字已复制，发给家人就行"); break;
       case "notifyTest":
@@ -1769,6 +1777,13 @@ function enterApp(){
   switchTab("order");
   setSaveState("正在同步最新数据…");
   api("load", {}).then(function(res){
+    if(res && !res.ok && res.error === "密码不对"){
+      try{ localStorage.removeItem("kitchen-login"); }catch(e){}
+      $("gateInput").value = ""; $("app").classList.add("hidden");
+      $("tabBar").classList.add("hidden"); $("gate").classList.remove("hidden");
+      toast("密码已变更，重新输一下");
+      throw new Error("bad password");
+    }
     if(res && res.ok && res.doc){
       offline = false;
       if(localDirty){
@@ -1811,7 +1826,7 @@ function enterApp(){
 function tryGate(){
   var v = $("gateInput").value.trim();
   if(v === KITCHEN_PASSWORD){
-    sessionStorage.setItem("kitchen-unlocked", "1");
+    try{ localStorage.setItem("kitchen-login", JSON.stringify({ pw:v, nick:nickname })); }catch(e){}
     enterApp();
   } else {
     $("gateErr").textContent = "密码不对，再想想";
@@ -1821,9 +1836,16 @@ function tryGate(){
 $("gateIcon").innerHTML = clocheSVG(72);
 $("gateBtn").addEventListener("click", tryGate);
 $("gateInput").addEventListener("keydown", function(e){ if(e.key === "Enter") tryGate(); });
-if(sessionStorage.getItem("kitchen-unlocked") === "1"){
+var savedLogin = null;
+try{ savedLogin = JSON.parse(localStorage.getItem("kitchen-login") || "null"); }catch(e){}
+if(savedLogin && savedLogin.pw === KITCHEN_PASSWORD){
+  if(savedLogin.nick && !nickname){ nickname = savedLogin.nick; try{ localStorage.setItem("kitchen-nickname", nickname); }catch(e){} }
+  enterApp();               /* 记住登录：直接进，后台同步时校验密码 */
+} else if(sessionStorage.getItem("kitchen-unlocked") === "1"){
+  try{ localStorage.setItem("kitchen-login", JSON.stringify({ pw:KITCHEN_PASSWORD, nick:nickname })); }catch(e){}
   enterApp();
 } else {
+  try{ localStorage.removeItem("kitchen-login"); }catch(e){}
   $("gate").classList.remove("hidden");
   setTimeout(function(){ $("gateInput").focus(); }, 100);
 }
